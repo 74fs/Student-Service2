@@ -1,0 +1,306 @@
+// =====================================================
+// MEC Student Voice Platform - Server Side Code
+// File: Code.gs
+// =====================================================
+
+const SPREADSHEET_ID = '1f5CgGjh_-2nDSG5i0G7ZcLJQXecEUNOuSjA4RwDUcfk';
+const SHEET_REPORTS = 'MEC_Complaints';
+const SHEET_LOGS = 'MEC_Logs';
+
+// Admin Users Configuration (Format: 2 digits + 1 lowercase letter + 5 digits)
+const ADMIN_USERS = {
+  '23f24545': '1111',
+  '23f24343': '2222',
+  '23f24557': '3333',
+  '23f24261': '4444',
+  '12a34567': '5555'
+};
+
+const TRANSLATIONS = {
+  title: 'Student Voice Platform - MEC',
+  subtitle: 'Middle East College - Oman',
+  welcome: 'Welcome to MEC Student Service',
+  loginTitle: 'Admin Login',
+  studentId: 'Student ID',
+  pin: '4-Digit PIN',
+  loginBtn: 'Secure Login',
+  logout: 'Logout',
+  formTitle: 'Submit Complaint or Suggestion',
+  collegeId: 'College ID',
+  buildingName: 'Building Name',
+  service: 'Service Type',
+  cause: 'Root Cause',
+  details: 'Complaint Details',
+  detailsPlaceholder: 'Describe your issue clearly...',
+  submit: 'Submit Complaint',
+  suggest: 'Submit Suggestion',
+  success: 'Submitted Successfully! Tracking ID: ',
+  error: 'Error occurred, please try again',
+  selectRole: 'Please select your role to continue',
+  invalidPin: 'Invalid Student ID or PIN',
+  pinFormat: 'PIN must be 4 digits',
+  collegeIdFormat: 'Format: 2 digits + 1 letter + 5 digits (e.g., 23f24545)',
+  copyright: '© 2024 Middle East College - Oman. All rights reserved.'
+};
+
+function doGet(e) {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle(TRANSLATIONS.title)
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setSandboxMode(HtmlService.SandboxMode.IFRAME);
+}
+
+function getTranslations() { return TRANSLATIONS; }
+
+function verifyAdminLogin(studentId, pin) {
+  try {
+    if (!studentId || !pin) return { success: false, message: 'Missing credentials' };
+    if (!/^\d{4}$/.test(pin)) return { success: false, message: TRANSLATIONS.pinFormat };
+    
+    const normalizedId = String(studentId).toLowerCase().trim();
+    if (!/^\d{2}[a-z]\d{5}$/.test(normalizedId)) {
+      return { success: false, message: 'Invalid Student ID format. Must be 2 digits + 1 lowercase letter + 5 digits (e.g., 23f24545)' };
+    }
+    
+    if (ADMIN_USERS[normalizedId] && ADMIN_USERS[normalizedId] === pin) {
+      logAction(normalizedId, 'LOGIN_SUCCESS', Session.getActiveUser()?.getEmail());
+      return { success: true, username: normalizedId, role: 'admin', displayName: 'Admin #' + normalizedId };
+    }
+    logAction(normalizedId, 'LOGIN_FAILED', Session.getActiveUser()?.getEmail());
+    return { success: false, message: TRANSLATIONS.invalidPin };
+  } catch (e) {
+    Logger.log('Auth error: ' + e.toString());
+    return { success: false, message: 'System error: ' + e.message };
+  }
+}
+
+function submitSmartReport(formData) {
+  try {
+    if (!formData || typeof formData !== 'object') throw new Error('Invalid form data');
+    
+    // ✅ Validate College ID: 2 digits + 1 lowercase letter + 5 digits
+    if (!formData.collegeId || !/^\d{2}[a-z]\d{5}$/.test(formData.collegeId.toLowerCase())) {
+      throw new Error('Invalid College ID format. Must be 2 digits + 1 letter + 5 digits (e.g., 23f24545)');
+    }
+    
+    if (!formData.buildingName || !formData.service || !formData.rootCause || !formData.details) {
+      throw new Error('All required fields must be filled');
+    }
+    
+    const sheet = getSheet(SHEET_REPORTS);
+    const ticketId = 'MEC-' + Utilities.formatDate(new Date(), 'GMT+3', 'yyMMdd') + '-' + Math.floor(Math.random() * 900 + 100);
+    const priority = calculatePriority(formData.rootCause || '');
+    
+    sheet.appendRow([
+      ticketId, 
+      new Date(), 
+      formData.buildingName, 
+      formData.collegeId.toLowerCase(), 
+      formData.service, 
+      formData.rootCause, 
+      formData.details, 
+      'complaint', 
+      'New', 
+      '', 
+      priority
+    ]);
+    
+    logAction('STUDENT', 'COMPLAINT_SUBMITTED: ' + ticketId, formData.buildingName);
+    return { success: true, id: ticketId, priority: priority };
+  } catch (e) { 
+    Logger.log('Submission error: ' + e.message);
+    throw new Error('Submission failed: ' + e.message); 
+  }
+}
+
+function submitSuggestion(formData) {
+  try {
+    if (!formData) throw new Error('No data received');
+    
+    // ✅ Validate College ID: 2 digits + 1 lowercase letter + 5 digits
+    if (!formData.collegeId || !/^\d{2}[a-z]\d{5}$/.test(formData.collegeId.toLowerCase())) {
+      throw new Error('Invalid College ID format. Must be 2 digits + 1 letter + 5 digits (e.g., 23f24545)');
+    }
+    
+    if (!formData.buildingName || !formData.service || !formData.rootCause || !formData.details) {
+      throw new Error('All required fields must be filled');
+    }
+    
+    const sheet = getSheet(SHEET_REPORTS);
+    const suggestionId = 'SUG-' + Utilities.formatDate(new Date(), 'GMT+3', 'yyMMdd') + '-' + Math.floor(Math.random() * 900 + 100);
+    
+    sheet.appendRow([
+      suggestionId, 
+      new Date(), 
+      formData.buildingName, 
+      formData.collegeId.toLowerCase(), 
+      formData.service, 
+      formData.rootCause || 'Suggestion', 
+      formData.details, 
+      'suggestion', 
+      'New', 
+      '', 
+      'Low'
+    ]);
+    
+    logAction('STUDENT', 'SUGGESTION_SUBMITTED: ' + suggestionId, formData.buildingName);
+    return { success: true, id: suggestionId };
+  } catch (e) { 
+    Logger.log('Suggestion error: ' + e.message);
+    throw new Error('Failed to submit suggestion: ' + e.message); 
+  }
+}
+
+function getAdminAnalytics() {
+  try {
+    const sheet = getSheet(SHEET_REPORTS);
+    const data = sheet.getDataRange().getValues();
+    if (!data || data.length <= 1) return getEmptyAnalytics();
+    
+    const rawHeaders = data[0].map(h => String(h).trim().toLowerCase());
+    const findCol = (names) => {
+      for (let name of (Array.isArray(names) ? names : [names])) {
+        const idx = rawHeaders.indexOf(name.toLowerCase());
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    };
+    
+    const cols = {
+      id: findCol(['id','ticketid']), 
+      buildingName: findCol(['buildingname','building']),
+      collegeId: findCol(['collegeid','studentid']), 
+      service: findCol(['service','servicetype']),
+      rootCause: findCol(['rootcause','cause']), 
+      details: findCol(['details','description']),
+      type: findCol(['type','reporttype']), 
+      status: findCol(['status','state']),
+      employee: findCol(['employee','assignedto']), 
+      priority: findCol(['priority','urgency'])
+    };
+    
+    if (cols.id === -1 || cols.status === -1) return getEmptyAnalytics();
+    
+    const rows = data.slice(1).filter(r => r[cols.id] && String(r[cols.id]).trim() !== '');
+    const stats = {
+      total: rows.length,
+      suggestions: rows.filter(r => String(r[cols.type]||'').toLowerCase() === 'suggestion').length,
+      inProgress: rows.filter(r => String(r[cols.status]||'').toLowerCase() === 'in progress').length,
+      newR: rows.filter(r => String(r[cols.status]||'').toLowerCase() === 'new').length,
+      doneR: rows.filter(r => String(r[cols.status]||'').toLowerCase() === 'resolved').length
+    };
+    
+    const buildingGroups = {};
+    rows.forEach(r => { 
+      const b = String(r[cols.buildingName]||'Unknown').trim()||'Unknown'; 
+      buildingGroups[b]=(buildingGroups[b]||0)+1; 
+    });
+    const pulseData = Object.entries(buildingGroups).map(([n,c])=>({name:n, pulse:Math.min(100,c*10), count:c}));
+    
+    const tickets = rows.slice(-50).reverse().map(r => ({
+      id: String(r[cols.id]||'N/A').trim(), 
+      building: String(r[cols.buildingName]||'-').trim()||'-',
+      collegeId: String(r[cols.collegeId]||'-').trim().toLowerCase(),
+      status: String(r[cols.status]||'New').trim(),
+      details: String(r[cols.details]||'').substring(0,60).trim()+(String(r[cols.details]||'').length>60?'...':'')
+    }));
+    
+    return { stats: stats, pulseData: pulseData, tickets: tickets };
+  } catch (e) { 
+    Logger.log('Error in getAdminAnalytics: '+e.toString()); 
+    return getEmptyAnalytics(); 
+  }
+}
+
+function updateTicketStatus(ticketId, newStatus, employeeName) {
+  try {
+    const sheet = getSheet(SHEET_REPORTS);
+    const data = sheet.getDataRange().getValues();
+    if (data.length <= 1) throw new Error('No data in sheet');
+    
+    const rawHeaders = data[0].map(h => String(h).trim().toLowerCase());
+    const findCol = (names) => { 
+      for(let n of (Array.isArray(names)?names:[names])) { 
+        const i=rawHeaders.indexOf(n.toLowerCase()); 
+        if(i!==-1) return i; 
+      } 
+      return -1; 
+    };
+    
+    const idIdx = findCol(['id','ticketid']), 
+          stIdx = findCol(['status','state']), 
+          empIdx = findCol(['employee','assignedto']);
+          
+    if (idIdx === -1 || stIdx === -1) throw new Error('Required columns not found');
+    
+    for (let i=1; i<data.length; i++) {
+      if (String(data[i][idIdx]).trim() === String(ticketId).trim()) {
+        sheet.getRange(i+1, stIdx+1).setValue(newStatus);
+        if (empIdx !== -1) sheet.getRange(i+1, empIdx+1).setValue(employeeName || 'System');
+        logAction('ADMIN', 'STATUS_UPDATE: '+ticketId+' -> '+newStatus, employeeName);
+        return { success: true, message: 'Status updated successfully' };
+      }
+    }
+    throw new Error('Ticket ID not found');
+  } catch (e) { 
+    throw new Error('Update failed: '+e.message); 
+  }
+}
+
+function getEmptyAnalytics() { 
+  return { 
+    stats: { total:0, suggestions:0, inProgress:0, newR:0, doneR:0 }, 
+    pulseData: [], 
+    tickets: [] 
+  }; 
+}
+
+function getSheet(name) {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sheet = ss.getSheetByName(name);
+  if (!sheet && name !== SHEET_LOGS) { 
+    sheet = ss.insertSheet(name); 
+    setupSheetHeaders(sheet, name); 
+  }
+  return sheet;
+}
+
+function setupSheetHeaders(sheet, name) {
+  if (name === SHEET_REPORTS) {
+    const h = ['id','timestamp','buildingName','collegeId','service','rootCause','details','type','status','employee','priority'];
+    sheet.getRange(1,1,1,h.length).setValues([h]).setFontWeight('bold').setBackground('#1e40af').setFontColor('#ffffff');
+    sheet.setFrozenRows(1); 
+    sheet.setColumnWidth(1,180); 
+    sheet.setColumnWidth(3,120); 
+    sheet.setColumnWidth(4,110);
+  } else if (name === SHEET_LOGS) {
+    sheet.getRange(1,1,1,4).setValues([['timestamp','user','action','extra']]).setFontWeight('bold');
+  }
+}
+
+function calculatePriority(rootCause) {
+  const c = (rootCause || '').toLowerCase();
+  if (['harassment','danger','abuse','emergency','safety','threat'].some(x=>c.includes(x))) return 'Urgent';
+  if (['technical','parking','session','library','broken','not working','down','failure','error'].some(x=>c.includes(x))) return 'Normal';
+  return 'Low';
+}
+
+function logAction(user, action, extra) { 
+  try { getSheet(SHEET_LOGS).appendRow([new Date(), user, action, extra||'']); } catch(e) {} 
+}
+
+function initializeSheets() { 
+  getSheet(SHEET_REPORTS); 
+  getSheet(SHEET_LOGS); 
+  return 'Sheets initialized successfully'; 
+}
+
+function testConnection() { 
+  try { 
+    const ss=SpreadsheetApp.openById(SPREADSHEET_ID); 
+    return {success:true,name:ss.getName(),exists:!!ss.getSheetByName(SHEET_REPORTS)}; 
+  } catch(e){ 
+    return {success:false,message:'Error: '+e.message}; 
+  } 
+}

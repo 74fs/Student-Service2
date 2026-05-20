@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>تسجيل عضوية - جمعية المرأة العُمانية بجعلان بني بوحسن</title>
+  <style>
+    :root {
+      --primary:#0b5; /* لون أساسي */
+      --accent:#0a7;
+      --muted:#666;
+      --card-bg:#fff;
+      --radius:12px;
+      font-family:"Tajawal",sans-serif;
+    }
+    body{background:#f6f7fb;padding:20px;}
+    .container{max-width:900px;margin:20px auto}
+    .card{background:var(--card-bg);border-radius:var(--radius);box-shadow:0 8px 30px rgba(10,10,20,0.06);padding:22px}
+    h1{margin:0 0 12px}
+    label{display:block;margin:10px 0 6px;font-weight:600}
+    input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ef;font-size:15px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .actions{display:flex;gap:10px;align-items:center;margin-top:14px}
+    .btn{background:var(--primary);color:#fff;padding:10px 14px;border-radius:10px;border:none;cursor:pointer}
+    .btn.secondary{background:transparent;color:var(--primary);border:1px solid rgba(0,0,0,0.06)}
+    .small{font-size:13px;color:var(--muted)}
+    .logo{height:56px}
+    .success{background:#eef9f4;border-left:4px solid #28a745;padding:12px;border-radius:8px;margin-top:12px}
+    .error{background:#fff1f0;border-left:4px solid #d9534f;padding:12px;border-radius:8px;margin-top:12px}
+    .membership-card{display:flex;gap:12px;align-items:center;padding:12px;border-radius:10px;border:1px dashed #e6e9ef;margin-top:15px}
+    .qr{width:96px;height:96px;background:#fff;display:flex;align-items:center;justify-content:center}
+    @media (max-width:700px){.row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <!-- الشعار -->
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div style="display:flex;gap:12px;align-items:center">
+          <img src="/path/to/logo.png" alt="شعار الجمعية" class="logo" />
+          <div>
+            <strong>جمعية المرأة العُمانية بجعلان بني بوحسن</strong>
+            <div class="small">منصة العضوية الإلكترونية</div>
+          </div>
+        </div>
+        <div class="small">يرجى تعبئة جميع الحقول بدقة</div>
+      </div>
+
+      <h1>تسجيل عضوية جديدة</h1>
+
+      <form id="membershipForm">
+        <div class="row">
+          <div>
+            <label for="fullName">الاسم الكامل</label>
+            <input id="fullName" name="fullName" required />
+          </div>
+          <div>
+            <label for="nid">رقم البطاقة المدنية</label>
+            <input id="nid" name="nid" inputmode="numeric" required />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="phone">رقم الهاتف</label>
+            <input id="phone" name="phone" inputmode="tel" required />
+          </div>
+          <div>
+            <label for="email">البريد الإلكتروني</label>
+            <input id="email" name="email" type="email" />
+          </div>
+        </div>
+
+        <label for="interest">المجال / الاهتمام</label>
+        <select id="interest" name="interest">
+          <option>خياطة</option>
+          <option>تطريز</option>
+          <option>أعمال يدوية</option>
+          <option>تطوع</option>
+          <option>ريادة</option>
+          <option>أخرى</option>
+        </select>
+
+        <label for="documents">رفع مستندات (بطاقة/صورة شخصية)</label>
+        <input id="documents" name="documents" type="file" accept="image/*,application/pdf" />
+
+        <div style="margin-top:14px">
+          <label><input type="radio" name="membershipType" value="عضوية انتساب" checked /> عضوية انتساب - 3 ريالات</label>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="btn">إتمام عملية الدفع</button>
+          <button type="button" class="btn secondary" id="saveDraft">حفظ كمسودة</button>
+          <div class="small">ستظهر بطاقتك الرقمية بعد الإتمام</div>
+        </div>
+      </form>
+
+      <div id="notification"></div>
+
+      <div id="previewSection" style="display:none">
+        <h3>🎉 بطاقتك الرقمية</h3>
+        <div class="membership-card" id="cardPreview">
+          <div style="flex:1">
+            <div id="cardName" style="font-weight:bold;font-size:18px">—</div>
+            <div class="small" id="cardType">—</div>
+            <div class="small">رقم العضوية: <span id="memberNumber">—</span></div>
+          </div>
+          <div class="qr" id="qrcode"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- QR Code مكتبة -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script>
+    const form = document.getElementById('membershipForm');
+    const notification = document.getElementById('notification');
+    const previewSection = document.getElementById('previewSection');
+    const cardName = document.getElementById('cardName');
+    const cardType = document.getElementById('cardType');
+    const memberNumber = document.getElementById('memberNumber');
+
+    function showMessage(html, isError=false){
+      notification.innerHTML = `<div class="${isError? 'error':'success'}">${html}</div>`;
+    }
+
+    function generateMemberNumber(){
+      return 'MBR-' + Math.floor(Math.random()*900000 + 100000);
+    }
+
+    function updateCardPreview(data){
+      cardName.textContent = data.fullName;
+      cardType.textContent = data.membershipType;
+      memberNumber.textContent = data.memberNumber;
+
+      document.getElementById('qrcode').innerHTML = '';
+      new QRCode(document.getElementById('qrcode'), {
+        text: `https://owajbb.org.om/members/${data.memberNumber}`,
+        width: 96,
+        height: 96
+      });
+
+      previewSection.style.display = 'block';
+    }
+
+    // حفظ المسودة
+    document.getElementById('saveDraft').addEventListener('click', ()=>{
+      const fd = new FormData(form);
+      const obj = Object.fromEntries(fd.entries());
+      localStorage.setItem('membershipDraft', JSON.stringify(obj));
+      showMessage('تم حفظ المسودة بنجاح.');
+    });
+
+    // تحميل المسودة
+    (function loadDraft(){
+      const raw = localStorage.getItem('membershipDraft');
+      if(!raw) return;
+      try{
+        const data = JSON.parse(raw);
+        for(const k in data){
+          const el = document.querySelector(`[name="${k}"]`);
+          if(el) el.value = data[k];
+        }
+        showMessage('تم استرجاع المسودة السابقة.');
+      }catch(e){}
+    })();
+
+    // تنفيذ التسجيل التجريبي
+    form.addEventListener('submit', e=>{
+      e.preventDefault();
+      const fd = new FormData(form);
+      const fullName = fd.get('fullName');
+      const membershipType = 'عضوية انتساب';
+      const memberNumberValue = generateMemberNumber();
+
+      showMessage('تم تسجيل العضوية بنجاح! يمكنك الآن تحميل بطاقتك الرقمية 🎉');
+      updateCardPreview({ fullName, membershipType, memberNumber: memberNumberValue });
+    });
+  </script>
+</body>
+</html>
+
